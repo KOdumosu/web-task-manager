@@ -1,37 +1,41 @@
-// Load tasks on startup
+const API_URL = "http://127.0.0.1:5000/tasks";
+
+// Load tasks when page loads
 document.addEventListener("DOMContentLoaded", loadTasks);
 
-const taskInput = document.getElementById("taskTitle");
-const addTaskBtn = document.getElementById("addTaskBtn");
-const taskList = document.getElementById("taskList");
-
-addTaskBtn.addEventListener("click", addTask);
-
-function addTask() {
-    let title = taskInput.value.trim();
-    if (title === "") return alert("Enter a task");
-
-    let task = {
-        id: Date.now(),
-        title: title,
-        completed: false
-    };
-
-    let tasks = getTasks();
-    tasks.push(task);
-    saveTasks(tasks);
-
-    renderTask(task);
-    taskInput.value = "";
-}
-
 function loadTasks() {
-    let tasks = getTasks();
-    tasks.forEach(task => renderTask(task));
+    fetch(API_URL)
+        .then(res => res.json())
+        .then(tasks => {
+            const taskList = document.getElementById("taskList");
+            taskList.innerHTML = "";
+            tasks.forEach(task => renderTask(task));
+        })
+        .catch(err => console.error("Error loading tasks:", err));
 }
 
+// Add Task
+document.getElementById("addTaskBtn").addEventListener("click", async () => {
+    const titleInput = document.getElementById("taskTitle");
+    const title = titleInput.value.trim();
+    if (!title) return alert("Please enter a task");
+
+    const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title })
+    });
+
+    const newTask = await res.json();
+    renderTask(newTask);
+    titleInput.value = "";
+});
+
+// Render Task
 function renderTask(task) {
-    let li = document.createElement("li");
+    const taskList = document.getElementById("taskList");
+
+    const li = document.createElement("li");
     li.classList.add("task-item");
     if (task.completed) li.classList.add("completed");
 
@@ -44,37 +48,22 @@ function renderTask(task) {
     `;
 
     // Complete button
-    li.querySelector(".complete-btn").addEventListener("click", () => {
-        task.completed = !task.completed;
-        saveUpdatedTask(task);
+    li.querySelector(".complete-btn").addEventListener("click", async () => {
+        const res = await fetch(`${API_URL}/${task.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ completed: !task.completed })
+        });
+        const updatedTask = await res.json();
+        task.completed = updatedTask.completed;
         li.classList.toggle("completed");
     });
 
     // Delete button
-    li.querySelector(".delete-btn").addEventListener("click", () => {
-        deleteTask(task.id);
+    li.querySelector(".delete-btn").addEventListener("click", async () => {
+        await fetch(`${API_URL}/${task.id}`, { method: "DELETE" });
         li.remove();
     });
 
     taskList.appendChild(li);
-}
-
-function getTasks() {
-    return JSON.parse(localStorage.getItem("tasks")) || [];
-}
-
-function saveTasks(tasks) {
-    localStorage.setItem("tasks", JSON.stringify(tasks));
-}
-
-function saveUpdatedTask(updatedTask) {
-    let tasks = getTasks().map(task =>
-        task.id === updatedTask.id ? updatedTask : task
-    );
-    saveTasks(tasks);
-}
-
-function deleteTask(id) {
-    let tasks = getTasks().filter(task => task.id !== id);
-    saveTasks(tasks);
 }
